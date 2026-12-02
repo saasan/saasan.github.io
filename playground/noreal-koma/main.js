@@ -75,15 +75,20 @@ async function loadMangaData() {
     handleInitialView();
 }
 
+let lastSearch = null;
+
 function handleInitialView() {
+    lastSearch = window.location.search;
+
     const idParam = getUrlParam("id");
     const searchQuery = getUrlParam("search");
     const randomParam = getUrlParam("random");
 
+    $("search-box").value = searchQuery ?? "";
+
     if (idParam) {
         showMangaById(idParam);
     } else if (searchQuery) {
-        $("search-box").value = searchQuery;
         searchManga(searchQuery);
     } else if (randomParam !== null) {
         showRandomManga();
@@ -115,6 +120,7 @@ function updateSearchQuery(queryOverride = null, usePush = false) {
     } else {
         window.history.replaceState({}, "", newUrl);
     }
+    lastSearch = window.location.search;
 
     if (query) {
         searchManga(query);
@@ -494,9 +500,56 @@ function main() {
     addMoreButton("none");
 }
 
+// --- In-page Navigation ---
+// サイト内リンクをページ遷移させずにpushStateで処理する
+
+function navigateTo(url) {
+    window.history.pushState({}, "", url);
+    handleInitialView();
+    window.scrollTo(0, 0);
+}
+
+function handleInternalLinkClick(e) {
+    if (
+        e.defaultPrevented ||
+        e.button !== 0 ||
+        e.metaKey || e.ctrlKey || e.shiftKey || e.altKey
+    ) {
+        return; // 新しいタブで開く等はブラウザに任せる
+    }
+
+    const link = e.target.closest?.("a[href]");
+    if (!link || (link.target && link.target !== "_self")) return;
+
+    const url = new URL(link.href, window.location.href);
+    if (
+        url.origin !== window.location.origin ||
+        url.pathname !== window.location.pathname
+    ) {
+        return;
+    }
+
+    // ページ内アンカーはブラウザに任せる
+    if (url.search === window.location.search && url.hash) return;
+
+    e.preventDefault();
+
+    // 表示中と同じ条件への遷移は履歴を積まない
+    if (url.search === window.location.search) return;
+
+    navigateTo(url);
+}
+
+// captureフェーズで広告スクリプトより先に処理する
+window.addEventListener("click", handleInternalLinkClick, true);
+
 // --- Popstate (Back/Forward Navigation) ---
 
-window.addEventListener("popstate", handleInitialView);
+window.addEventListener("popstate", () => {
+    // #google_vignetteの付け外しなど、hashだけの変化では再描画しない
+    if (window.location.search === lastSearch) return;
+    handleInitialView();
+});
 
 // --- DOM Ready ---
 
